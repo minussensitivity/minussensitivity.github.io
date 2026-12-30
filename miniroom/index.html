@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><title>미니룸</title><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow,noarchive"><meta name="referrer" content="no-referrer">
+<style>
+:root{color-scheme:light dark}*{box-sizing:border-box}
+body{margin:0;min-height:100svh;display:grid;place-items:center;padding:20px;background:light-dark(#8fd3f4,#1c1f4d);color:#1c2142;font:16px/1.5 "Apple SD Gothic Neo",system-ui,sans-serif;word-break:keep-all}
+form{width:100%;max-width:340px;background:#fff;padding:26px 22px;box-shadow:0 -4px #1c2142,0 4px #1c2142,-4px 0 #1c2142,4px 0 #1c2142}
+h1{font-size:24px;line-height:1.2;margin:0 0 16px}label{display:block;font-weight:700;font-size:15px}
+input[type=password],input[type=text]{width:100%;font:18px/1 ui-monospace,Menlo,monospace;padding:12px;margin:6px 0 12px;border:2px solid #1c2142;border-radius:0;background:#fff;color:#1c2142}
+.k{display:flex;gap:8px;align-items:center;font-weight:400;padding:6px 0}.k input{width:20px;height:20px;margin:0}
+button{width:100%;font:700 17px/1 inherit;font-size:17px;padding:14px;margin-top:10px;border:0;background:#1c2142;color:#fff;cursor:pointer}button:disabled{opacity:.6}
+:focus-visible{outline:3px solid #d93a12;outline-offset:2px}#m{min-height:24px;margin:12px 0 0;font-size:15px;color:#b52a08;font-weight:700}
+</style></head><body><form hidden><h1>미니룸</h1><label for="p">비밀번호</label><input id="p" type="password" autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false" required>
+<label class="k"><input id="s" type="checkbox">비밀번호 보이기</label><label class="k"><input id="r" type="checkbox" checked>이 기기에서 기억하기</label><button>열기</button><p id="m" role="alert"></p></form>
+<noscript>자바스크립트를 켜야 열립니다.</noscript>
+<script>(()=>{
+const $=i=>document.getElementById(i),f=document.forms[0],S=crypto.subtle,u8=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+const idb=(m,fn)=>new Promise((ok,no)=>{const q=indexedDB.open('miniroom',1);q.onupgradeneeded=()=>q.result.createObjectStore('k');q.onerror=()=>no(q.error);q.onsuccess=()=>{const t=q.result.transaction('k',m),r=fn(t.objectStore('k'));t.oncomplete=()=>{q.result.close();ok(r.result)};t.onerror=()=>no(t.error)}});
+const get=async n=>{const r=await fetch(n+'?t='+Date.now(),{cache:'no-store'});if(!r.ok)throw Object.assign(Error(n),{net:1});return r.json()};
+const open=async(k,e)=>{const a=await S.decrypt({name:'RSA-OAEP'},k,u8(e.k)),c=await S.importKey('raw',a,'AES-GCM',false,['decrypt']);return new TextDecoder().decode(await S.decrypt({name:'AES-GCM',iv:u8(e.i)},c,u8(e.d)))};
+const unlock=async(pw,l)=>{const b=await S.importKey('raw',new TextEncoder().encode(pw.normalize('NFKC').toLowerCase().replace(/[\s-]/g,'')),'PBKDF2',false,['deriveKey']),w=await S.deriveKey({name:'PBKDF2',hash:'SHA-256',salt:u8(l.s),iterations:l.n},b,{name:'AES-GCM',length:256},false,['decrypt']);return S.importKey('pkcs8',await S.decrypt({name:'AES-GCM',iv:u8(l.i)},w,u8(l.d)),{name:'RSA-OAEP',hash:'SHA-256'},false,['decrypt'])};
+async function show(k){const html=await open(k,await get('app.json'));
+ const db={doc:()=>({onSnapshot:(ok,no)=>{let last='',bad=false;const pull=async()=>{try{const v=await open(k,await get('now.json'));if(v!==last||bad){last=v;bad=false;const d=JSON.parse(v);ok({exists:true,data:()=>d,metadata:{fromCache:false}})}}catch(e){bad=true;no(e)}};pull();setInterval(()=>{if(!document.hidden)pull()},3e5);document.addEventListener('visibilitychange',()=>{if(!document.hidden)pull()})}})};
+ document.open();window.claude={use:async()=>db};document.write(html);document.close();
+ const b=document.createElement('button');b.textContent='이 기기에서 잠그기';b.style.cssText='display:block;margin:0 auto 40px;padding:12px 18px;font:inherit;font-size:14px;background:none;color:inherit;border:1px solid;cursor:pointer';b.onclick=async()=>{await idb('readwrite',s=>s.delete('key')).catch(()=>{});location.reload()};document.body.append(b)}
+f.onsubmit=async e=>{e.preventDefault();const b=f.querySelector('button'),m=$('m');b.disabled=true;b.textContent='여는 중';m.textContent='';
+ try{const l=await get('lock.json');let k;try{k=await unlock($('p').value,l)}catch{m.textContent='비밀번호가 맞지 않습니다. 다시 넣어 주세요.';$('p').select();return}
+  await idb('readwrite',s=>$('r').checked?s.put({k,v:l.v},'key'):s.delete('key')).catch(()=>{});await show(k)}catch{m.textContent='내용을 불러오지 못했습니다. 연결을 확인하고 다시 눌러 주세요.'}finally{b.disabled=false;b.textContent='열기'}};
+$('s').onchange=()=>{$('p').type=$('s').checked?'text':'password'};
+(async()=>{const s=await idb('readonly',s=>s.get('key')).catch(()=>null);if(s)try{const l=await get('lock.json');if(l.v===s.v)return await show(s.k)}catch{}f.hidden=false;$('p').focus()})();
+})()</script></body></html>
